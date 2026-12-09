@@ -1,4 +1,4 @@
-name: Build Full Arabic Desk Assistant APK
+name: Build Full Arabic Desk Assistant APK (Android 9 Compatible)
 on: [workflow_dispatch]
 
 jobs:
@@ -6,6 +6,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      - name: Lower minSdk to 24 for Android 9 Compatibility
+        run: |
+          find . -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i -E \
+            -e 's/minSdkVersion[[:space:]]*[0-9]+/minSdkVersion 24/g' \
+            -e 's/minSdk[[:space:]]*=[[:space:]]*[0-9]+/minSdk = 24/g' {} +
 
       - name: Translate UI to Arabic Safely
         run: |
@@ -49,5 +55,5 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: xiaozhi-full-arabic-desk-apk
+          name: xiaozhi-android9-arabic-apk
           path: app/build/outputs/apk/debug/app-debug.apk
