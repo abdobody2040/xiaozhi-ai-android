@@ -7,11 +7,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Lower minSdk to 24 for Android 9 Compatibility
+      - name: Set minSdk to 26 for Android 9 & Adaptive Icons
         run: |
           find . -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i -E \
-            -e 's/minSdkVersion[[:space:]]*[0-9]+/minSdkVersion 24/g' \
-            -e 's/minSdk[[:space:]]*=[[:space:]]*[0-9]+/minSdk = 24/g' {} +
+            -e 's/minSdkVersion[[:space:]]*[0-9]+/minSdkVersion 26/g' \
+            -e 's/minSdk[[:space:]]*=[[:space:]]*[0-9]+/minSdk = 26/g' {} +
 
       - name: Translate UI to Arabic Safely
         run: |
