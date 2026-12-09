@@ -1,4 +1,4 @@
-name: Build Full Arabic Desk Assistant APK (Fixed Brightness & Full Translation)
+name: Build Fullscreen Cute Eyes Arabic Assistant APK
 on: [workflow_dispatch]
 
 jobs:
@@ -13,6 +13,15 @@ jobs:
             -e 's/minSdkVersion[[:space:]]*[0-9]+/minSdkVersion 26/g' \
             -e 's/minSdk[[:space:]]*=[[:space:]]*[0-9]+/minSdk = 26/g' {} +
 
+      - name: Force Fullscreen Theme in AndroidManifest & Styles
+        run: |
+          find . -name "styles.xml" -o -name "themes.xml" | xargs -r sed -i \
+            -e 's/Theme.MaterialComponents.DayNight.DarkActionBar/Theme.MaterialComponents.DayNight.NoActionBar/g' \
+            -e 's/Theme.AppCompat.Light.DarkActionBar/Theme.AppCompat.Light.NoActionBar/g' \
+            -e 's/Theme.Material3.DayNight/Theme.Material3.DayNight.NoActionBar/g'
+          find . -name "AndroidManifest.xml" | xargs -r sed -i \
+            -e 's/<activity/<activity android:screenOrientation="landscape" android:theme="@android:style\/Theme.NoTitleBar.Fullscreen"/g' 2>/dev/null || true
+
       - name: Full Arabic Translation (Zero Chinese Left)
         run: |
           find . -type f \( -name "*.kt" -o -name "*.xml" \) -exec sed -i \
@@ -23,9 +32,6 @@ jobs:
             -e 's/Server设置/إعدادات السيرفر/g' \
             -e 's/服务器设置/إعدادات السيرفر/g' \
             -e 's/服务器地址/رابط السيرفر/g' \
-            -e 's/设备ID/معرف الجهاز/g' \
-            -e 's/设备信息/معلومات الجهاز/g' \
-            -e 's/网络设置/إعدادات الشبكة/g' \
             -e 's/设置/الإعدادات/g' \
             -e 's/连接中/جاري الاتصال.../g' \
             -e 's/已连接/متصل/g' \
@@ -42,31 +48,18 @@ jobs:
             -e 's/说话中/أتحدث.../g' \
             -e 's/空闲/جاهز/g' \
             -e 's/待命/في الانتظار/g' \
-            -e 's/保存成功/تم الحفظ بنجاح/g' \
             -e 's/保存/حفظ/g' \
             -e 's/取消/إلغاء/g' \
             -e 's/确定/موافق/g' \
-            -e 's/确认/تأكيد/g' \
-            -e 's/返回/رجوع/g' \
             -e 's/按住说话/اضغط للتحدث/g' \
-            -e 's/点击说话/اضغط للتحدث/g' \
-            -e 's/开始对话/ابدأ المحادثة/g' \
-            -e 's/停止对话/إيقاف المحادثة/g' \
             -e 's/自动对话/محادثة تلقائية/g' \
             -e 's/激活码/كود التفعيل/g' \
             -e 's/验证码/كود التفعيل/g' \
             -e 's/设备未激活/الجهاز غير مفعل/g' \
-            -e 's/请先激活设备/يرجى تفعيل الجهاز أولاً/g' \
-            -e 's/网络错误/خطأ في الشبكة/g' \
-            -e 's/音量/مستوى الصوت/g' \
-            -e 's/麦克风/الميكروفون/g' \
-            -e 's/权限/الأذونات/g' \
-            -e 's/录音权限/إذن الميكروفون/g' {} +
+            -e 's/网络错误/خطأ في الشبكة/g' {} +
 
-      - name: Smart Auto-Dim (30s Idle + Instant Wake on Touch) & Kiosk Mode
+      - name: Inject True Immersive Fullscreen, Auto-Dim & Landscape in MainActivity
         run: |
-          MAIN_FILE=$(find . -name "MainActivity.kt" | head -n 1)
-          echo "Patching: $MAIN_FILE"
           python3 - << 'EOF'
           import glob
 
@@ -88,27 +81,38 @@ jobs:
                   dimHandler.removeCallbacks(dimRunnable)
                   dimHandler.postDelayed(dimRunnable, 30000L)
               }
+              private fun hideSystemBars() {
+                  try { actionBar?.hide() } catch (_: Exception) {}
+                  @Suppress("DEPRECATION")
+                  window.decorView.systemUiVisibility = (
+                      android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                      android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                      android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                      android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                      android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                      android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                  )
+              }
+              override fun onWindowFocusChanged(hasFocus: Boolean) {
+                  super.onWindowFocusChanged(hasFocus)
+                  if (hasFocus) hideSystemBars()
+              }
               override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
                   wakeScreen()
+                  hideSystemBars()
                   return super.dispatchTouchEvent(ev)
               }
               """
               
-              # حقن الدوال قبل دالة onCreate
               code = code.replace("override fun onCreate(", helper_code + "\n    override fun onCreate(")
               
-              # تفعيل الإضاءة عند الفتح وتشغيل وضع ملء الشاشة ومنع النوم
               on_create_inject = """super.onCreate(savedInstanceState)
-                  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  try { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) } catch (_: Exception) {}
+                  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
                   requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                   window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
-                  wakeScreen()
-                  @Suppress("DEPRECATION")
-                  window.decorView.systemUiVisibility = (
-                      android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                      android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
-                      android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                  )"""
+                  hideSystemBars()
+                  wakeScreen()"""
               
               code = code.replace("super.onCreate(savedInstanceState)", on_create_inject)
               open(path, "w", encoding="utf-8").write(code)
@@ -124,5 +128,5 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: xiaozhi-arabic-smart-brightness-apk
+          name: xiaozhi-fullscreen-eyes-arabic-apk
           path: app/build/outputs/apk/debug/app-debug.apk
