@@ -1,0 +1,101 @@
+name: Build Auto-Dim APK
+on: [workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inject Keep-Screen-On & Auto-Dim Logic
+        run: |
+          python3 -c '
+          import glob, re
+
+          # 1. تعديل MainActivity لإضافة دالة خفض الإضاءة ومؤقت السكون
+          main_files = glob.glob("**/MainActivity.kt", recursive=True)
+          for f in main_files:
+              content = open(f, "r", encoding="utf-8").read()
+              
+              if "DIM_HANDLER" not in content:
+                  helper_code = """
+              companion object {
+                  var instance: MainActivity? = null
+                  fun wakeScreen() {
+                      instance?.runOnUiThread {
+                          instance?.resetDimTimer()
+                      }
+                  }
+              }
+              private val dimHandler = android.os.Handler(android.os.Looper.getMainLooper())
+              private val dimRunnable = Runnable {
+                  val params = window.attributes
+                  params.screenBrightness = 0.01f
+                  window.attributes = params
+              }
+              fun resetDimTimer() {
+                  val params = window.attributes
+                  if (params.screenBrightness != -1.0f) {
+                      params.screenBrightness = -1.0f
+                      window.attributes = params
+                  }
+                  dimHandler.removeCallbacks(dimRunnable)
+                  dimHandler.postDelayed(dimRunnable, 8000L) // خفت الإضاءة بعد 8 ثواني
+              }
+              override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+                  resetDimTimer()
+                  return super.dispatchTouchEvent(ev)
+              }
+          """
+                  # حقن الدوال داخل كلاس MainActivity
+                  content = re.sub(
+                      r"(class\s+MainActivity\s*:\s*[^{]+\{)",
+                      r"\1\n" + helper_code,
+                      content,
+                      count=1
+                  )
+                  # تفعيل منع القفل وبدء المؤقت في onCreate
+                  content = re.sub(
+                      r"(super\.onCreate\([^\)]*\))",
+                      r"\1\n        instance = this\n        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)\n        resetDimTimer()",
+                      content,
+                      count=1
+                  )
+                  open(f, "w", encoding="utf-8").write(content)
+                  print("Patched MainActivity:", f)
+
+          # 2. ربط أي تغيير في حالة المحادثة (Listening / Speaking) بإيقاظ الشاشة
+          kt_files = glob.glob("**/*.kt", recursive=True)
+          for f in kt_files:
+              if "MainActivity.kt" in f:
+                  continue
+              content = open(f, "r", encoding="utf-8").read()
+              # البحث عن حالات الاستماع أو التحدث لإعادة إضاءة الشاشة
+              new_content = re.sub(
+                  r"(\.(?:Listening|Speaking|LISTENING|SPEAKING)\b)",
+                  r"\1.also { MainActivity.wakeScreen() }",
+                  content
+              )
+              if new_content != content:
+                  # التأكد من وجود استيراد MainActivity إذا لزم الأمر
+                  pkg_match = re.search(r"^package\s+([\w\.]+)", open(main_files[0], encoding="utf-8").read(), re.M)
+                  if pkg_match:
+                      main_pkg = pkg_match.group(1)
+                      if f"package {main_pkg}" not in new_content and f"import {main_pkg}.MainActivity" not in new_content:
+                          new_content = re.sub(r"(^package\s+[^\n]+\n)", rf"\1import {main_pkg}.MainActivity\n", new_content, count=1, flags=re.M)
+                  open(f, "w", encoding="utf-8").write(new_content)
+                  print("Hooked WakeScreen in:", f)
+          '
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build Debug APK
+        run: chmod +x ./gradlew && ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaozhi-autodim-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
