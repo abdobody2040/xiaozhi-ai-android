@@ -1,4 +1,4 @@
-name: Build Fullscreen Cute Eyes Arabic Assistant APK
+name: Build Troko Eyes Arabic Desk Assistant APK
 on: [workflow_dispatch]
 
 jobs:
@@ -13,16 +13,7 @@ jobs:
             -e 's/minSdkVersion[[:space:]]*[0-9]+/minSdkVersion 26/g' \
             -e 's/minSdk[[:space:]]*=[[:space:]]*[0-9]+/minSdk = 26/g' {} +
 
-      - name: Force Fullscreen Theme in AndroidManifest & Styles
-        run: |
-          find . -name "styles.xml" -o -name "themes.xml" | xargs -r sed -i \
-            -e 's/Theme.MaterialComponents.DayNight.DarkActionBar/Theme.MaterialComponents.DayNight.NoActionBar/g' \
-            -e 's/Theme.AppCompat.Light.DarkActionBar/Theme.AppCompat.Light.NoActionBar/g' \
-            -e 's/Theme.Material3.DayNight/Theme.Material3.DayNight.NoActionBar/g'
-          find . -name "AndroidManifest.xml" | xargs -r sed -i \
-            -e 's/<activity/<activity android:screenOrientation="landscape" android:theme="@android:style\/Theme.NoTitleBar.Fullscreen"/g' 2>/dev/null || true
-
-      - name: Full Arabic Translation (Zero Chinese Left)
+      - name: Full Arabic Translation
         run: |
           find . -type f \( -name "*.kt" -o -name "*.xml" \) -exec sed -i \
             -e 's/小智AI/مساعدي الذكي/g' \
@@ -58,7 +49,7 @@ jobs:
             -e 's/设备未激活/الجهاز غير مفعل/g' \
             -e 's/网络错误/خطأ في الشبكة/g' {} +
 
-      - name: Inject True Immersive Fullscreen, Auto-Dim & Landscape in MainActivity
+      - name: Inject Troko Animated Eyes Overlay, Smart Dim & Immersive Mode
         run: |
           python3 - << 'EOF'
           import glob
@@ -66,8 +57,144 @@ jobs:
           files = glob.glob("**/MainActivity.kt", recursive=True)
           for path in files:
               code = open(path, "r", encoding="utf-8").read()
-              
+
+              troko_overlay_class = """
+          class TrokoEyesOverlayView(context: android.content.Context) : android.widget.FrameLayout(context) {
+              private var statusText = "جاهز للتحدث"
+              private var stateMode = 0
+              private var blinkProgress = 0f
+              private var animTick = 0f
+              private val eyePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                  color = android.graphics.Color.parseColor("#00E5FF")
+                  style = android.graphics.Paint.Style.FILL
+                  setShadowLayer(28f, 0f, 0f, android.graphics.Color.parseColor("#00B8D4"))
+              }
+              private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                  color = android.graphics.Color.parseColor("#B0BEC5")
+                  textSize = 36f
+                  textAlign = android.graphics.Paint.Align.CENTER
+              }
+              private val loopHandler = android.os.Handler(android.os.Looper.getMainLooper())
+              private var lastBlinkTime = System.currentTimeMillis()
+
+              init {
+                  setBackgroundColor(android.graphics.Color.BLACK)
+                  setWillNotDraw(false)
+                  isClickable = true
+                  isFocusable = true
+
+                  val toggleBtn = android.widget.TextView(context).apply {
+                      text = "⚙"
+                      textSize = 22f
+                      setTextColor(android.graphics.Color.parseColor("#37474F"))
+                      setPadding(28, 20, 28, 20)
+                      setOnClickListener {
+                          this@TrokoEyesOverlayView.visibility = android.view.View.GONE
+                      }
+                  }
+                  val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                  lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                  addView(toggleBtn, lp)
+
+                  loopHandler.post(object : Runnable {
+                      override fun run() {
+                          animTick += 0.15f
+                          val now = System.currentTimeMillis()
+                          if (now - lastBlinkTime > 3800L) {
+                              blinkProgress = 1f
+                              if (now - lastBlinkTime > 4000L) {
+                                  blinkProgress = 0f
+                                  lastBlinkTime = now
+                              }
+                          }
+                          scanUnderlyingText()
+                          invalidate()
+                          loopHandler.postDelayed(this, 33L)
+                      }
+                  })
+              }
+
+              private fun scanUnderlyingText() {
+                  val root = rootView ?: return
+                  val found = StringBuilder()
+                  fun traverse(v: android.view.View) {
+                      if (v === this) return
+                      if (v is android.widget.TextView) {
+                          found.append(v.text).append(" ")
+                      } else if (v is android.view.ViewGroup) {
+                          for (i in 0 until v.childCount) traverse(v.getChildAt(i))
+                      }
+                  }
+                  traverse(root)
+                  val all = found.toString()
+                  when {
+                      all.contains("أستمع") -> { stateMode = 1; statusText = "أستمع إليك..." }
+                      all.contains("أفكر") -> { stateMode = 2; statusText = "أفكر..." }
+                      all.contains("أتحدث") -> { stateMode = 3; statusText = "أتحدث..." }
+                      all.contains("كود التفعيل") || all.contains("غير مفعل") -> {
+                          stateMode = 0
+                          statusText = "اضغط ⚙ في الزاوية لإدخال كود التفعيل"
+                      }
+                      all.contains("متصل") && !all.contains("غير متصل") -> { stateMode = 0; statusText = "متصل - جاهز" }
+                      else -> { stateMode = 0; statusText = "في الانتظار..." }
+                  }
+              }
+
+              override fun onDraw(canvas: android.graphics.Canvas) {
+                  super.onDraw(canvas)
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  if (w == 0f || h == 0f) return
+
+                  val centerY = h * 0.44f
+                  val eyeSpacing = w * 0.17f
+                  var eyeWidth = w * 0.13f
+                  var eyeHeight = h * 0.34f
+                  var offsetX = 0f
+                  var offsetY = 0f
+
+                  when (stateMode) {
+                      1 -> {
+                          val pulse = (Math.sin(animTick.toDouble()) * 10.0).toFloat()
+                          eyeWidth += pulse
+                          eyeHeight += pulse
+                      }
+                      2 -> {
+                          offsetX = (Math.sin((animTick * 0.7).toDouble()) * (w * 0.04)).toFloat()
+                          offsetY = -12f
+                      }
+                      3 -> {
+                          eyeHeight += (Math.abs(Math.sin((animTick * 1.8).toDouble())) * 24.0).toFloat()
+                      }
+                  }
+
+                  if (blinkProgress > 0.5f) {
+                      eyeHeight = 14f
+                  }
+
+                  val corner = eyeWidth * 0.45f
+                  val leftRect = android.graphics.RectF(
+                      w / 2f - eyeSpacing - eyeWidth / 2f + offsetX,
+                      centerY - eyeHeight / 2f + offsetY,
+                      w / 2f - eyeSpacing + eyeWidth / 2f + offsetX,
+                      centerY + eyeHeight / 2f + offsetY
+                  )
+                  val rightRect = android.graphics.RectF(
+                      w / 2f + eyeSpacing - eyeWidth / 2f + offsetX,
+                      centerY - eyeHeight / 2f + offsetY,
+                      w / 2f + eyeSpacing + eyeWidth / 2f + offsetX,
+                      centerY + eyeHeight / 2f + offsetY
+                  )
+
+                  canvas.drawRoundRect(leftRect, corner, corner, eyePaint)
+                  canvas.drawRoundRect(rightRect, corner, corner, eyePaint)
+                  canvas.drawText(statusText, w / 2f, h * 0.84f, textPaint)
+              }
+          }
+          """
+
               helper_code = """
+              private var trokoOverlay: TrokoEyesOverlayView? = null
               private val dimHandler = android.os.Handler(android.os.Looper.getMainLooper())
               private val dimRunnable = Runnable {
                   val params = window.attributes
@@ -97,24 +224,42 @@ jobs:
                   super.onWindowFocusChanged(hasFocus)
                   if (hasFocus) hideSystemBars()
               }
+              override fun onBackPressed() {
+                  if (trokoOverlay != null && trokoOverlay?.visibility != android.view.View.VISIBLE) {
+                      trokoOverlay?.visibility = android.view.View.VISIBLE
+                      return
+                  }
+                  super.onBackPressed()
+              }
               override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
                   wakeScreen()
                   hideSystemBars()
                   return super.dispatchTouchEvent(ev)
               }
               """
-              
+
               code = code.replace("override fun onCreate(", helper_code + "\n    override fun onCreate(")
-              
+
               on_create_inject = """super.onCreate(savedInstanceState)
                   try { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) } catch (_: Exception) {}
                   window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
                   requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                   window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
                   hideSystemBars()
-                  wakeScreen()"""
-              
+                  wakeScreen()
+                  window.decorView.post {
+                      if (trokoOverlay == null) {
+                          trokoOverlay = TrokoEyesOverlayView(this)
+                          val decor = window.decorView as android.view.ViewGroup
+                          decor.addView(trokoOverlay, android.view.ViewGroup.LayoutParams(
+                              android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                              android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                          ))
+                      }
+                  }"""
+
               code = code.replace("super.onCreate(savedInstanceState)", on_create_inject)
+              code = code + "\n" + troko_overlay_class
               open(path, "w", encoding="utf-8").write(code)
           EOF
 
@@ -128,5 +273,5 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: xiaozhi-fullscreen-eyes-arabic-apk
+          name: xiaozhi-troko-eyes-arabic-apk
           path: app/build/outputs/apk/debug/app-debug.apk
