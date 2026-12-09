@@ -1,4 +1,4 @@
-name: Build Full Arabic Desk Assistant APK (Android 9 Compatible)
+name: Build Full Arabic Desk Assistant APK (Fixed Brightness & Full Translation)
 on: [workflow_dispatch]
 
 jobs:
@@ -7,43 +7,112 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Set minSdk to 26 for Android 9 & Adaptive Icons
+      - name: Set minSdk to 26 for Android 9
         run: |
           find . -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i -E \
             -e 's/minSdkVersion[[:space:]]*[0-9]+/minSdkVersion 26/g' \
             -e 's/minSdk[[:space:]]*=[[:space:]]*[0-9]+/minSdk = 26/g' {} +
 
-      - name: Translate UI to Arabic Safely
+      - name: Full Arabic Translation (Zero Chinese Left)
         run: |
           find . -type f \( -name "*.kt" -o -name "*.xml" \) -exec sed -i \
+            -e 's/小智AI/مساعدي الذكي/g' \
+            -e 's/小智/المساعد/g' \
+            -e 's/设备名称/اسم الجهاز/g' \
+            -e 's/OTA地址/رابط السيرفر (OTA)/g' \
+            -e 's/Server设置/إعدادات السيرفر/g' \
+            -e 's/服务器设置/إعدادات السيرفر/g' \
+            -e 's/服务器地址/رابط السيرفر/g' \
+            -e 's/设备ID/معرف الجهاز/g' \
+            -e 's/设备信息/معلومات الجهاز/g' \
+            -e 's/网络设置/إعدادات الشبكة/g' \
             -e 's/设置/الإعدادات/g' \
+            -e 's/连接中/جاري الاتصال.../g' \
+            -e 's/已连接/متصل/g' \
+            -e 's/未连接/غير متصل/g' \
+            -e 's/断开连接/قطع الاتصال/g' \
+            -e 's/连接失败/فشل الاتصال/g' \
             -e 's/连接/اتصال/g' \
-            -e 's/断开/قطع الاتصال/g' \
+            -e 's/断开/قطع/g' \
             -e 's/正在聆听/أستمع إليك.../g' \
             -e 's/正在思考/أفكر.../g' \
             -e 's/正在说话/أتحدث.../g' \
+            -e 's/聆听中/أستمع إليك.../g' \
+            -e 's/思考中/أفكر.../g' \
+            -e 's/说话中/أتحدث.../g' \
             -e 's/空闲/جاهز/g' \
             -e 's/待命/في الانتظار/g' \
-            -e 's/服务器地址/رابط السيرفر/g' \
+            -e 's/保存成功/تم الحفظ بنجاح/g' \
             -e 's/保存/حفظ/g' \
             -e 's/取消/إلغاء/g' \
             -e 's/确定/موافق/g' \
+            -e 's/确认/تأكيد/g' \
+            -e 's/返回/رجوع/g' \
             -e 's/按住说话/اضغط للتحدث/g' \
+            -e 's/点击说话/اضغط للتحدث/g' \
+            -e 's/开始对话/ابدأ المحادثة/g' \
+            -e 's/停止对话/إيقاف المحادثة/g' \
             -e 's/自动对话/محادثة تلقائية/g' \
+            -e 's/激活码/كود التفعيل/g' \
             -e 's/验证码/كود التفعيل/g' \
             -e 's/设备未激活/الجهاز غير مفعل/g' \
+            -e 's/请先激活设备/يرجى تفعيل الجهاز أولاً/g' \
             -e 's/网络错误/خطأ في الشبكة/g' \
-            -e 's/连接失败/فشل الاتصال/g' \
-            -e 's/已连接/متصل/g' \
-            -e 's/未连接/غير متصل/g' \
             -e 's/音量/مستوى الصوت/g' \
-            -e 's/麦克风/الميكروفون/g' {} +
+            -e 's/麦克风/الميكروفون/g' \
+            -e 's/权限/الأذونات/g' \
+            -e 's/录音权限/إذن الميكروفون/g' {} +
 
-      - name: Inject Kiosk, Auto-Dim, RTL & Anti-Crash in MainActivity
+      - name: Smart Auto-Dim (30s Idle + Instant Wake on Touch) & Kiosk Mode
         run: |
           MAIN_FILE=$(find . -name "MainActivity.kt" | head -n 1)
-          echo "Found: $MAIN_FILE"
-          sed -i 's/super.onCreate(savedInstanceState)/super.onCreate(savedInstanceState); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL; @Suppress("DEPRECATION") run { window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) }; val h = android.os.Handler(android.os.Looper.getMainLooper()); val dimTask = Runnable { val p = window.attributes; p.screenBrightness = 0.01f; window.attributes = p }; h.postDelayed(dimTask, 10000L); window.decorView.setOnTouchListener { _, _ -> val p = window.attributes; p.screenBrightness = -1.0f; window.attributes = p; h.removeCallbacks(dimTask); h.postDelayed(dimTask, 10000L); false }; Thread.setDefaultUncaughtExceptionHandler { _, _ -> val i = packageManager.getLaunchIntentForPackage(packageName); i?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(i); android.os.Process.killProcess(android.os.Process.myPid()) }/g' "$MAIN_FILE"
+          echo "Patching: $MAIN_FILE"
+          python3 - << 'EOF'
+          import glob
+
+          files = glob.glob("**/MainActivity.kt", recursive=True)
+          for path in files:
+              code = open(path, "r", encoding="utf-8").read()
+              
+              helper_code = """
+              private val dimHandler = android.os.Handler(android.os.Looper.getMainLooper())
+              private val dimRunnable = Runnable {
+                  val params = window.attributes
+                  params.screenBrightness = 0.02f
+                  window.attributes = params
+              }
+              private fun wakeScreen() {
+                  val params = window.attributes
+                  params.screenBrightness = 0.85f
+                  window.attributes = params
+                  dimHandler.removeCallbacks(dimRunnable)
+                  dimHandler.postDelayed(dimRunnable, 30000L)
+              }
+              override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+                  wakeScreen()
+                  return super.dispatchTouchEvent(ev)
+              }
+              """
+              
+              # حقن الدوال قبل دالة onCreate
+              code = code.replace("override fun onCreate(", helper_code + "\n    override fun onCreate(")
+              
+              # تفعيل الإضاءة عند الفتح وتشغيل وضع ملء الشاشة ومنع النوم
+              on_create_inject = """super.onCreate(savedInstanceState)
+                  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                  window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+                  wakeScreen()
+                  @Suppress("DEPRECATION")
+                  window.decorView.systemUiVisibility = (
+                      android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                      android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                      android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                  )"""
+              
+              code = code.replace("super.onCreate(savedInstanceState)", on_create_inject)
+              open(path, "w", encoding="utf-8").write(code)
+          EOF
 
       - uses: actions/setup-java@v5
         with:
@@ -55,5 +124,5 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: xiaozhi-android9-arabic-apk
+          name: xiaozhi-arabic-smart-brightness-apk
           path: app/build/outputs/apk/debug/app-debug.apk
